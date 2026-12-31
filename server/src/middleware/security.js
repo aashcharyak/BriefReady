@@ -29,7 +29,18 @@ export function configureSecurityMiddleware(app) {
     message: { error: 'Too many requests. Please wait a minute before trying again.' },
   });
 
+  // Tighter rate limit for AI-backed routes (/api/analyze, /api/reply)
+  const aiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'AI rate limit reached. Please wait a minute before trying again.' },
+  });
+
   app.use('/api', apiLimiter);
+  app.use('/api/analyze', aiLimiter);
+  app.use('/api/reply', aiLimiter);
 
   // Responsible design: log only method, path, status, and duration — never request text
   app.use((req, res, next) => {

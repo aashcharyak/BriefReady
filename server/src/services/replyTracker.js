@@ -3,27 +3,33 @@ import { quoteExistsInSource } from './quoteVerifier.js';
 const CATEGORY_MATCHERS = [
   {
     id: 'item-timeline',
+    categoryRegex: /timeline|deadline|launch|schedule|date/i,
     patterns: [
       /\b(by\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s+\w+|end\s+of\s+\w+|\d{1,2}(?:st|nd|rd|th)?(?:\s+\w+)?))\b/i,
-      /\b(within\s+\d+\s+(?:days?|weeks?|months?))\b/i,
-      /\b(\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/i,
+      /\b(within\s+(?:\d+|a|an|one|two|three|four)\s+(?:days?|weeks?|months?))\b/i,
+      /\b(in\s+(?:\d+|a|an|one|two|three|four)\s+(?:days?|weeks?|months?))\b/i,
+      /\b(\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i,
     ],
   },
   {
     id: 'item-budget',
+    categoryRegex: /budget|cost|price|pricing|spend/i,
     patterns: [
       /(\$\s?\d[\d,]*(?:\s*[-–to]+\s*\$?\s?\d[\d,]*)?)/i,
-      /\b(\d[\d,]*\s*(?:usd|inr|eur|gbp)|budget\s+is\s+[^.!?\n]+)/i,
+      /(₹\s?\d[\d,]*(?:\s*[-–to]+\s*₹?\s?\d[\d,]*)?)/i,
+      /\b(\d[\d,]*\s*(?:usd|inr|eur|gbp|rs\.?|rupees|dollars)|budget\s+is\s+[^.!?\n]+)/i,
     ],
   },
   {
     id: 'item-assets',
+    categoryRegex: /content|asset|copy|photo|brand|logo/i,
     patterns: [
       /\b(we\s+(?:will|can)\s+(?:send|provide|supply)\s+[^.!?\n]+|photos?\s+and\s+prices?|brand\s+kit\s+ready|copy\s+is\s+ready)\b/i,
     ],
   },
   {
     id: 'item-features',
+    categoryRegex: /feature|scope|page|deliverable|action|output/i,
     patterns: [
       /\b(pages?\s+(?:are|will be|:)\s+[^.!?\n]+|phase\s*1\s+(?:is|:)\s+[^.!?\n]+|only\s+need\s+[^.!?\n]+)\b/i,
     ],
@@ -45,7 +51,9 @@ export function trackReplyUpdates(existingItems, replyText) {
   const updatedItems = existingItems.map((item) => {
     if (item.status === 'Confirmed') return item;
 
-    const matcher = CATEGORY_MATCHERS.find((m) => m.id === item.id);
+    const matcher = CATEGORY_MATCHERS.find(
+      (m) => m.id === item.id || (item.category && m.categoryRegex.test(item.category))
+    );
     if (!matcher) return item;
 
     for (const pattern of matcher.patterns) {

@@ -81,10 +81,15 @@ export default function ProfilePanel({ user, onUpdateProfile, onSignOut, onClose
       setConfirmDelete(false);
     }, 'All saved briefs deleted.');
 
-  const signOut = async (scope) => {
-    if (scope) await supabase?.auth.signOut({ scope });
-    await onSignOut();
-    onClose();
+  const signOut = async (scope = 'local') => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onSignOut(scope);
+      onClose();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const input = (key, label, props) => (

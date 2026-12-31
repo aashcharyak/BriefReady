@@ -21,29 +21,53 @@ export function quoteExistsInSource(quote, sourceText) {
 }
 
 /**
- * Enforces the core BriefReady rule: "No proof, no Confirmed."
- * Any Confirmed item whose quote cannot be verified against sourceText
- * is downgraded to Unclear. Unclear items with unverified quotes have
- * their quote cleared.
+ * Finds which message in [{ id, text }, ...] contains the verbatim quote,
+ * ignoring case and extra whitespace. Checks newest messages first so
+ * fresh updates get accurate provenance.
  */
-export function verifyItemQuotes(items, sourceText) {
-  return items.map((item) => {
-    const hasValidQuote = quoteExistsInSource(item.quote, sourceText);
+export function findQuoteSourceMessage(quote, messages = []) {
+  if (!quote || !Array.isArray(messages) || messages.length === 0) return null;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (msg?.text && quoteExistsInSource(quote, msg.text)) {
+      return msg.id;
+    }
+  }
+  return null;
+}
 
-    if (item.status === 'Confirmed' && !hasValidQuote) {
+/**
+ * Enforces the core BriefReady rule: "No proof, no Confirmed."
+ * Checks quotes against the original request and all follow-up update messages.
+ * Preserves manual user edits (manualEdit: true) without downgrading them.
+ */
+export function verifyItemQuotesAgainstMessages(items, messages) {
+  return items.map((item) => {
+    if (item.manualEdit) {
+      return {
+        ...item,
+        sourceMessageId: item.sourceMessageId || 'manual',
+      };
+    }
+
+    const matchedSourceId = findQuoteSourceMessage(item.quote, messages);
+
+    if (item.status === 'Confirmed' && !matchedSourceId) {
       return {
         ...item,
         status: 'Unclear',
         quote: null,
+        sourceMessageId: null,
         value: item.value === 'To be confirmed' ? 'To be confirmed' : `${item.value} (unverified)`,
-        summary: 'Downgraded from Confirmed: no matching verbatim quote found in the request.',
+        summary: 'Downgraded from Confirmed: no matching verbatim quote found in the request or updates.',
       };
     }
 
-    if (item.status === 'Unclear' && item.quote && !hasValidQuote) {
+    if (item.status === 'Unclear' && item.quote && !matchedSourceId) {
       return {
         ...item,
         quote: null,
+        sourceMessageId: null,
       };
     }
 
@@ -51,11 +75,27 @@ export function verifyItemQuotes(items, sourceText) {
       return {
         ...item,
         quote: null,
+        sourceMessageId: null,
       };
     }
 
-    return item;
+    return {
+      ...item,
+      sourceMessageId: matchedSourceId || item.sourceMessageId || null,
+    };
   });
+}
+
+/**
+ * Enforces the core BriefReady rule: "No proof, no Confirmed."
+ * Any Confirmed item whose quote cannot be verified against sourceText
+ * is downgraded to Unclear. Unclear items with unverified quotes have
+ * their quote cleared.
+ */
+export function verifyItemQuotes(items, sourceText) {
+  return verifyItemQuotesAgainstMessages(items, [
+    { id: 'original', text: String(sourceText || '') },
+  ]);
 }
 
 export const VAGUE_LEXICON = [

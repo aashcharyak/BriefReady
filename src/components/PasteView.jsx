@@ -8,6 +8,7 @@ import {
   Clock,
   FileText,
   HelpCircle,
+  LogIn,
   Shield,
   Sparkles,
   X,
@@ -15,19 +16,19 @@ import {
 
 const SAMPLE_REQUESTS = [
   {
+    id: 'bakery',
+    label: 'Bakery Website (PDF Sample)',
+    text: `Build a modern website for my bakery quickly. It should have a menu page and maybe a contact page. We want it to look clean and inviting, and keep the budget affordable.`,
+  },
+  {
     id: 'redesign',
-    label: 'Vague Website Redesign',
+    label: 'Consulting Website Redesign',
     text: `Hey! We need a modern, super clean website redesign for our consulting firm ASAP. Right now it feels dated. We probably need a few pages (Home, About, Services, Contact) and maybe a client portal with custom login and billing. Keep the budget cheap since we're a small team, and we want it live very soon—ideally before our conference. Make it look similar to Stripe or Linear. Let's start fast!`,
   },
   {
-    id: 'mvp',
-    label: 'Rushed Mobile MVP',
-    text: `Hi team, looking to build a nice mobile app MVP for local dog walkers. Needs real-time GPS tracking, in-app chat, and automated payouts. Timeline is flexible, though our investors want a working beta ASAP. We haven't finalized the logo or copy yet, so just use something clean for now. Budget is tight, hoping to keep it reasonable.`,
-  },
-  {
-    id: 'brand',
-    label: 'Ambiguous Brand Refresh',
-    text: `We want a fresh brand identity and a simple landing page for our coastal coffee roastery "Tide & Bean". It should feel premium yet cozy, with a few social templates. Launch is soon, maybe next month? Not sure on exact deliverables yet, let's keep it flexible and affordable.`,
+    id: 'cafe',
+    label: 'One-Page vs. Multi-Page Conflict',
+    text: `We want a simple one-page site for our coastal coffee roastery "Tide & Bean", with separate menu and contact pages. It should feel premium yet cozy. Launch is soon, maybe next month? Not sure on photos yet, let's keep it flexible and affordable.`,
   },
 ];
 
@@ -262,40 +263,54 @@ export default function PasteView({
   const isReady = requestText.trim().length >= 20 && !overLimit;
 
   return (
-    <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-16">
-      {/* Compact Hero */}
-      <header className="grid lg:grid-cols-[1.15fr_0.85fr] gap-8 lg:gap-10 items-center mb-8 animate-stagger-1">
+    <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-16">
+      {/* Top-right Sign in action on main page */}
+      {!canViewHistory && (
+        <div className="flex justify-end mb-6 animate-stagger-1">
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="h-12 px-6 rounded-full bg-[#11182c] hover:bg-[#1b2542] text-white type-body font-semibold inline-flex items-center gap-2 shadow-[0_12px_28px_-10px_rgba(17,24,44,0.52)] border border-white/10 cursor-pointer"
+          >
+            <LogIn className="w-4 h-4 text-[#a8b7fa]" />
+            <span>Sign in</span>
+          </button>
+        </div>
+      )}
+
+      {/* Hero */}
+      <header className="grid lg:grid-cols-[1.15fr_0.85fr] gap-8 items-center mb-8 animate-stagger-1">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5269e8] mb-3.5">
-            <Sparkles className="w-3.5 h-3.5" />
+          <p className="inline-flex items-center gap-2 type-meta font-semibold uppercase tracking-[0.12em] text-[#5269e8] mb-4">
+            <Sparkles className="w-4 h-4" />
             <span>Your Clarity Workspace</span>
           </p>
 
           <h1
-            className="font-extrabold leading-[0.98] tracking-[-0.035em] text-[#172344] text-[40px] sm:text-[56px] lg:text-[68px]"
+            className="font-extrabold leading-[0.98] tracking-[-0.035em] text-[#11182c] text-[40px] sm:text-[56px] lg:text-[68px]"
             style={{ fontFamily: "'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif" }}
           >
             Every client has their own{' '}
-            <span className="text-[#4055ce] block sm:inline">
+            <span className="text-[#5269e8] block sm:inline">
               &ldquo;jaise jiski soch&rdquo;.
             </span>
           </h1>
 
-          <p className="mt-4 text-[15px] sm:text-[16px] text-[#667085] leading-relaxed max-w-xl">
+          <p className="mt-4 type-body text-[#5a6478] max-w-xl">
             Turn scattered conversations into a brief you can both agree on, before you quote.{' '}
-            <span className="text-[#98a2b3]">From client chaos to clarity.</span>
+            <span className="text-[#8490a6]">No proof, no confirmed.</span>
           </p>
 
           {/* Status Explanation Pills */}
-          <div className="mt-6 flex flex-wrap gap-2.5">
+          <div className="mt-6 flex flex-wrap gap-2">
             {STATUS_LEGEND.map(({ label, hint, Icon, surface, fg, border }) => (
               <div
                 key={label}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border ${surface} ${border} ${fg} text-[12.5px]`}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border backdrop-blur-md ${surface} ${border} ${fg} type-meta`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span className="font-semibold">{label}</span>
-                <span className="opacity-75">&mdash; {hint}.</span>
+                <span className="opacity-80">&mdash; {hint}</span>
               </div>
             ))}
           </div>
@@ -304,42 +319,41 @@ export default function PasteView({
         <FloatingBriefIllustration />
       </header>
 
-      {/* Main Client Request Card */}
+      {/* Main Client Request Card — Layered Glass */}
       <section className="br-card br-card-focus animate-stagger-2 overflow-visible">
-        <div className="p-5 sm:p-7">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
             <div>
               <label
                 htmlFor="client-request-input"
-                className="font-display text-[17px] font-semibold text-[#172344] block"
+                className="type-title text-[#11182c] block"
               >
                 Paste a client request
               </label>
-              <p className="text-[13px] text-[#667085] mt-0.5">
-                Email threads, WhatsApp chats, or rough discovery call notes — we verify every
-                claim.
+              <p className="type-meta text-[#5a6478] mt-1">
+                Email threads, WhatsApp chats, or discovery call notes &mdash; we verify every claim.
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 self-start sm:self-center">
+            <div className="flex items-center gap-2 self-start sm:self-center">
               {/* Sample Request Dropdown */}
               <div className="relative" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setSamplesOpen((o) => !o)}
-                  className="br-btn-secondary px-3 py-1.5 text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer"
+                  className="br-btn-secondary h-8 px-4 type-meta font-medium flex items-center gap-2 cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5 text-[#5269e8]" />
+                  <FileText className="w-4 h-4 text-[#5269e8]" />
                   <span>Try a sample</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-[#98a2b3] transition-transform duration-200 ${
+                    className={`w-4 h-4 text-[#8490a6] transition-transform duration-200 ${
                       samplesOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 {samplesOpen && (
-                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white/98 backdrop-blur-md border border-[#e5e7ef] shadow-[0_18px_40px_-14px_rgba(23,35,68,0.18)] p-1.5 z-30 animate-modalIn">
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white/92 backdrop-blur-xl border border-white/90 shadow-[0_20px_48px_-16px_rgba(17,24,44,0.2)] p-2 z-30 animate-modalIn">
                     {SAMPLE_REQUESTS.map((sample) => (
                       <button
                         key={sample.id}
@@ -349,12 +363,12 @@ export default function PasteView({
                           onClearError();
                           setSamplesOpen(false);
                         }}
-                        className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#eef0ff] transition-colors cursor-pointer group"
+                        className="w-full text-left px-4 py-2 rounded-xl hover:bg-[#eef0ff] transition-colors cursor-pointer group"
                       >
-                        <p className="text-[13px] font-medium text-[#172344] group-hover:text-[#4055ce]">
+                        <p className="type-body font-medium text-[#11182c] group-hover:text-[#3f55d1]">
                           {sample.label}
                         </p>
-                        <p className="text-[11.5px] text-[#98a2b3] line-clamp-1 mt-0.5">
+                        <p className="type-meta text-[#8490a6] line-clamp-1">
                           {sample.text}
                         </p>
                       </button>
@@ -365,12 +379,12 @@ export default function PasteView({
 
               {/* Character counter */}
               <span
-                className={`tabular text-[12px] font-medium px-2.5 py-1 rounded-lg border transition-colors ${
+                className={`tabular type-meta font-medium h-8 px-4 inline-flex items-center rounded-xl border transition-colors ${
                   overLimit
                     ? 'bg-[#fdf2f4] border-[#f0cdd5] text-[#b44c62]'
                     : justPasted
-                    ? 'bg-[#eef0ff] border-[#ccd3fc] text-[#4055ce]'
-                    : 'bg-[#f4f5fa] border-[#e5e7ef] text-[#667085]'
+                    ? 'bg-[#eef0ff] border-[#ccd3fc] text-[#3f55d1]'
+                    : 'glass-inset text-[#5a6478]'
                 }`}
               >
                 {requestText.length.toLocaleString()} / 10,000
@@ -392,10 +406,10 @@ export default function PasteView({
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isAnalyzing) onAnalyse();
               }}
               placeholder="Paste a client's email, WhatsApp conversation or discovery call notes..."
-              className="br-input w-full min-h-44 max-h-[28rem] [field-sizing:content] resize-y p-4 sm:p-5 text-[15px] leading-relaxed placeholder:text-[#98a2b3]"
+              className="br-input w-full min-h-48 max-h-[28rem] [field-sizing:content] resize-y p-4 type-body placeholder:text-[#8490a6]"
             />
             {justPasted && (
-              <span className="absolute bottom-3 right-3 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#eef0ff] text-[#4055ce] border border-[#dce1fb] animate-fadeIn">
+              <span className="absolute bottom-4 right-4 type-meta font-medium px-2 py-1 rounded-lg bg-[#11182c] text-white animate-fadeIn">
                 Pasted
               </span>
             )}
@@ -404,9 +418,9 @@ export default function PasteView({
           {pasteError && (
             <div
               role="alert"
-              className="mt-4 p-3.5 rounded-xl bg-[#fdf2f4] border border-[#f0cdd5] text-[#b44c62] text-[13px] flex items-start gap-2.5 animate-fadeIn"
+              className="mt-4 p-4 rounded-2xl bg-[#fdf2f4]/90 border border-[#f0cdd5] text-[#b44c62] type-meta flex items-start gap-2 animate-fadeIn"
             >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{pasteError}</span>
             </div>
           )}
@@ -415,21 +429,17 @@ export default function PasteView({
         </div>
 
         {/* Action Bar */}
-        <div className="px-5 sm:px-7 py-4 bg-[#f4f5fa]/65 border-t border-[#e5e7ef] rounded-b-[1.25rem] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px] text-[#667085]">
+        <div className="px-6 sm:px-8 py-4 bg-white/40 border-t border-white/70 rounded-b-[1.5rem] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 type-meta text-[#5a6478]">
             <p className="flex items-center gap-2">
               <Shield className="w-4 h-4 text-[#5269e8] shrink-0" />
               <span>
-                Remove passwords, API keys and sensitive financial information before pasting.
+                Text is sent to Gemini Flash AI for extraction. Remove passwords, API keys, and sensitive financial data first.
               </span>
             </p>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#eef0ff] border border-[#dce1fb] text-[11px] font-medium text-[#4055ce]">
-              <Sparkles className="w-3 h-3" />
-              Powered by Gemini Flash
-            </span>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 shrink-0">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             {requestText && !isAnalyzing && (
               <button
                 type="button"
@@ -437,9 +447,9 @@ export default function PasteView({
                   onChangeText('');
                   onClearError();
                 }}
-                className="px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-[#667085] hover:text-[#172344] hover:bg-white/80 flex items-center gap-1 cursor-pointer"
+                className="h-10 px-4 rounded-xl type-body font-medium text-[#5a6478] hover:text-[#11182c] hover:bg-white/70 flex items-center gap-2 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
                 <span>Clear</span>
               </button>
             )}
@@ -448,7 +458,7 @@ export default function PasteView({
               type="button"
               disabled={isAnalyzing}
               onClick={onAnalyse}
-              className={`br-btn-primary px-6 py-2.5 text-[14px] font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+              className={`br-btn-primary h-10 px-6 type-body font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 !isReady && !isAnalyzing && requestText.length > 0 ? 'opacity-80' : ''
               }`}
             >
@@ -459,31 +469,34 @@ export default function PasteView({
         </div>
       </section>
 
-      {/* Cancel! Cancel! Cancel! Strip */}
-      <div className="mt-8 py-5 px-5 sm:px-6 border-y border-[#e5e7ef] flex flex-wrap items-center justify-between gap-4 animate-stagger-3">
-        <div className="flex flex-wrap items-center gap-3" aria-label="Cancel! Cancel! Cancel!">
+      {/* Cancel! Cancel! Cancel! — Dark Glass Contrast Strip */}
+      <div className="mt-8 p-6 glass-dark flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-stagger-3">
+        <div
+          className="relative z-10 flex flex-wrap items-center gap-4"
+          aria-label="Repeated project cancellation stamps"
+        >
           {['-rotate-3', 'rotate-2', '-rotate-1'].map((tilt, idx) => (
             <span
               key={idx}
-              className={`inline-block font-display text-[17px] sm:text-[19px] font-bold tracking-tight text-[#b44c62] bg-[#fdf2f4] border-2 border-[#e5a8b7] rounded-lg px-3.5 py-1 shadow-[0_6px_16px_-10px_rgba(180,76,98,0.4)] select-none transition-transform duration-200 hover:scale-105 ${tilt}`}
+              className={`inline-block font-display type-title font-bold tracking-tight text-rose-200 bg-rose-500/20 border-2 border-rose-300/45 rounded-xl px-4 py-2 shadow-[0_8px_24px_-10px_rgba(244,63,94,0.45)] backdrop-blur-md select-none transition-transform duration-200 hover:scale-105 ${tilt}`}
             >
               Cancel!
             </span>
           ))}
         </div>
-        <p className="font-display text-[15px] sm:text-[16px] font-semibold text-[#172344] max-w-xs leading-snug">
+        <p className="relative z-10 type-body font-medium text-white/90 max-w-xs">
           Don&rsquo;t let a misunderstood brief end your project like this.
         </p>
       </div>
 
-      {/* Secondary Section: Pick up where you left off (Real data only) */}
+      {/* Secondary Section: Pick up where you left off */}
       <section className="mt-12 animate-stagger-3">
-        <div className="flex items-end justify-between gap-4 mb-4">
+        <div className="flex items-end justify-between gap-4 mb-6">
           <div>
-            <h2 className="font-display text-[20px] font-semibold text-[#172344]">
+            <h2 className="type-title text-[#11182c]">
               Pick up where you left off
             </h2>
-            <p className="text-[13px] text-[#667085] mt-0.5">
+            <p className="type-meta text-[#5a6478] mt-1">
               {canViewHistory
                 ? 'Your most recent saved briefs from Supabase.'
                 : 'Sign in to automatically save and reopen client briefs.'}
@@ -493,10 +506,10 @@ export default function PasteView({
             <button
               type="button"
               onClick={onNavigateHistory}
-              className="text-[13px] font-medium text-[#5269e8] hover:text-[#4055ce] flex items-center gap-1 cursor-pointer"
+              className="type-meta font-semibold text-[#5269e8] hover:text-[#3f55d1] flex items-center gap-2 cursor-pointer"
             >
               <span>View all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -518,22 +531,22 @@ export default function PasteView({
                   key={brief.id}
                   type="button"
                   onClick={() => onOpenBrief(brief)}
-                  className="br-card br-card-hover text-left p-5 flex flex-col cursor-pointer"
+                  className="br-card br-card-hover text-left p-6 flex flex-col cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#e3f2eb] text-[#398466]">
-                      <CheckCircle2 className="w-3 h-3" />
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span className="inline-flex items-center gap-2 type-meta font-semibold px-2 py-1 rounded-full bg-[#e3f5ec] text-[#1f7a57]">
+                      <CheckCircle2 className="w-4 h-4" />
                       {confirmed}/{items.length || 0} confirmed
                     </span>
-                    <span className="text-[11px] text-[#98a2b3] flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
+                    <span className="type-meta text-[#8490a6] flex items-center gap-1">
+                      <Clock className="w-4 h-4" />
                       {updatedAt}
                     </span>
                   </div>
-                  <h3 className="font-display text-[15px] font-semibold text-[#172344] truncate">
+                  <h3 className="type-body font-semibold text-[#11182c] truncate">
                     {brief.title || 'Untitled brief'}
                   </h3>
-                  <p className="text-[12.5px] text-[#667085] mt-1 line-clamp-2 leading-relaxed">
+                  <p className="type-meta text-[#5a6478] mt-2 line-clamp-2">
                     {brief.raw_request || brief.analysis_json?.originalText || ''}
                   </p>
                 </button>
@@ -541,31 +554,20 @@ export default function PasteView({
             })}
           </div>
         ) : (
-          <div className="br-card p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-2xl bg-[#eef0ff] border border-[#dce1fb] text-[#5269e8] flex items-center justify-center shrink-0">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-[15px] font-semibold text-[#172344]">
-                  {canViewHistory ? 'No saved briefs yet' : 'Keep every brief in one workspace'}
-                </h3>
-                <p className="text-[13px] text-[#667085] mt-0.5 max-w-md leading-relaxed">
-                  {canViewHistory
-                    ? 'Once you analyse a client request above, it will appear here so you can return to it anytime.'
-                    : 'Create an account or sign in to save analysed briefs, track client replies, and pick up where you left off.'}
-                </p>
-              </div>
+          <div className="br-card p-6 flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#eef0ff] border border-[#dce1fb] text-[#5269e8] flex items-center justify-center shrink-0">
+              <FileText className="w-6 h-6" />
             </div>
-            {!canViewHistory && (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="br-btn-secondary px-4 py-2.5 text-[13px] font-medium shrink-0 cursor-pointer"
-              >
-                Sign in to save briefs
-              </button>
-            )}
+            <div>
+              <h3 className="type-body font-semibold text-[#11182c]">
+                {canViewHistory ? 'No saved briefs yet' : 'Keep every brief in one workspace'}
+              </h3>
+              <p className="type-meta text-[#5a6478] mt-1 max-w-md">
+                {canViewHistory
+                  ? 'Once you analyse a client request above, it will appear here so you can return to it anytime.'
+                  : 'Create an account or sign in to save analysed briefs, track client replies, and pick up where you left off.'}
+              </p>
+            </div>
           </div>
         )}
       </section>

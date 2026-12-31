@@ -1,15 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { FilePlus2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { FilePlus2, PanelLeft, LayoutPanelTop } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import {
   requestBackendAnalysis,
   requestReplyTracking,
   saveBriefToSupabase,
+  saveBriefReplyToSupabase,
+  getBriefReplies,
   getSavedBriefs,
   deleteSavedBrief,
 } from './lib/api';
 import { analyzeClientRequest } from './utils/analyzer';
 import Navbar from './components/Navbar';
+import DashboardLayout from './components/DashboardLayout';
 import PasteView from './components/PasteView';
 import ReviewView from './components/ReviewView';
 import HistoryView from './components/HistoryView';
@@ -19,6 +22,24 @@ import Toast from './components/Toast';
 export default function App() {
   // Navigation: 'paste' | 'review' | 'history'
   const [activeTab, setActiveTab] = useState('paste');
+
+  // Live frontend layout switcher: 'topbar' | 'sidebar'
+  const [layoutMode, setLayoutMode] = useState(() => {
+    try {
+      return localStorage.getItem('briefready_layout') || 'sidebar';
+    } catch {
+      return 'sidebar';
+    }
+  });
+
+  const handleChangeLayout = (mode) => {
+    setLayoutMode(mode);
+    try {
+      localStorage.setItem('briefready_layout', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Auth state (persisted in localStorage)
   const [user, setUser] = useState(() => {
@@ -62,7 +83,12 @@ export default function App() {
 
   // Approval workflow state
   const [pendingChange, setPendingChange] = useState(null);
+  const [pendingReplyProposal, setPendingReplyProposal] = useState(null);
   const [approvalLog, setApprovalLog] = useState([]);
+
+  // Sequence refs to guard against double-clicks & out-of-order responses
+  const analyzeSeqRef = useRef(0);
+  const replySeqRef = useRef(0);
 
   const canViewHistory = Boolean(user && !user.isGuest && user.id);
   const confirmedCount = analysis?.items.filter((i) => i.status === 'Confirmed').length || 0;
@@ -76,16 +102,24 @@ export default function App() {
 
     let cancelled = false;
 
-    const clearStaleSession = async () => {
-      await supabase.auth.signOut().catch(() => {});
-      if (cancelled) return;
+    const clearLocalUserState = () => {
       setUser(null);
       setSavedBriefs([]);
+      setHistoryLoading(false);
+      setHistoryError('');
+      setHistoryActionError('');
+      setDeletingBriefId(null);
+      setAuthModalOpen(false);
       try {
         localStorage.removeItem('briefready_user');
       } catch {
         // ignore
       }
+    };
+
+    const clearStaleSession = async () => {
+      clearLocalUserState();
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     };
 
     if (user && !user.isGuest) {
@@ -103,8 +137,9 @@ export default function App() {
     }
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      // NEVER call signOut() inside onAuthStateChange — that causes an infinite loop
       if (event === 'SIGNED_OUT' || event === 'USER_DELETED') {
-        clearStaleSession();
+        clearLocalUserState();
       }
     });
 
@@ -165,22 +200,23 @@ export default function App() {
     }
   };
 
-  const handleSignOut = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
+  const handleSignOut = async (scope = 'local') => {
     setUser(null);
     setSavedBriefs([]);
     setHistoryLoading(false);
     setHistoryError('');
     setHistoryActionError('');
     setDeletingBriefId(null);
-    showToast('Signed out.');
+    setAuthModalOpen(false);
     try {
       localStorage.removeItem('briefready_user');
     } catch {
       // ignore
     }
+    if (supabase) {
+      await supabase.auth.signOut({ scope }).catch(() => {});
+    }
+    showToast('Signed out.');
   };
 
   const refreshHistory = () => {
@@ -201,7 +237,7 @@ export default function App() {
     setAuthModalOpen(true);
   };
 
-  const handleOpenSavedBrief = (brief) => {
+  const handleOpenSavedBrief = async (brief) => {
     const savedAnalysis = brief.analysis_json;
     const items = savedAnalysis?.items || savedAnalysis?.points;
 
@@ -210,6 +246,7 @@ export default function App() {
       return;
     }
 
+    replySeqRef.current += 1;
     setHistoryActionError('');
     setAnalysis({
       ...savedAnalysis,
@@ -219,13 +256,50 @@ export default function App() {
       contradictions: Array.isArray(savedAnalysis.contradictions) ? savedAnalysis.contradictions : [],
       questions: Array.isArray(savedAnalysis.questions) ? savedAnalysis.questions : [],
       checklist: Array.isArray(savedAnalysis.checklist) ? savedAnalysis.checklist : [],
+      updates: Array.isArray(savedAnalysis.updates) ? savedAnalysis.updates : [],
       analyzedAt: savedAnalysis.analyzedAt || 'Previously saved',
     });
     setSavedBriefId(brief.id);
     setPendingChange(null);
+    setPendingReplyProposal(null);
     setApprovalLog([]);
     setActiveTab('review');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (canViewHistory) {
+      try {
+        const persistedReplies = await getBriefReplies(brief.id, user.id);
+        if (persistedReplies.length > 0) {
+          setAnalysis((prev) => {
+            if (!prev || prev.updates?.length) return prev;
+            return {
+              ...prev,
+              updates: persistedReplies.map((r, i) => ({
+                id: `update-${i + 1}`,
+                text: r.reply_text,
+                createdAt: r.created_at,
+              })),
+            };
+          });
+          setApprovalLog(
+            persistedReplies.flatMap((r) =>
+              (Array.isArray(r.updates) ? r.updates : []).map((u, idx) => ({
+                id: `${r.id}-${idx}`,
+                text: u.text || `${u.category || 'Update'} → "${u.newValue || ''}"`,
+                time: r.created_at
+                  ? new Date(r.created_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '',
+              }))
+            )
+          );
+        }
+      } catch (err) {
+        console.warn('Could not load saved brief replies:', err?.message);
+      }
+    }
   };
 
   const handleDeleteSavedBrief = async (brief) => {
@@ -247,6 +321,7 @@ export default function App() {
   };
 
   const handleAnalyse = async () => {
+    if (isAnalyzing) return;
     setPasteError('');
     const trimmed = requestText.trim();
 
@@ -267,6 +342,7 @@ export default function App() {
       return;
     }
 
+    const seq = ++analyzeSeqRef.current;
     setIsAnalyzing(true);
 
     try {
@@ -276,6 +352,8 @@ export default function App() {
       } catch {
         result = analyzeClientRequest(trimmed);
       }
+
+      if (seq !== analyzeSeqRef.current) return;
 
       let newBriefId = null;
       if (user && !user.isGuest) {
@@ -293,9 +371,12 @@ export default function App() {
         }
       }
 
+      if (seq !== analyzeSeqRef.current) return;
+
       setSavedBriefId(newBriefId);
       setAnalysis(result);
       setPendingChange(null);
+      setPendingReplyProposal(null);
       setApprovalLog([]);
       setIsAnalyzing(false);
       setActiveTab('review');
@@ -304,6 +385,7 @@ export default function App() {
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      if (seq !== analyzeSeqRef.current) return;
       setIsAnalyzing(false);
       setPasteError(err.message || 'Analysis failed. Please try again.');
     }
@@ -341,9 +423,14 @@ export default function App() {
               status: 'Confirmed',
               value: pendingChange.newValue,
               quote: item.quote || `Approved via ${pendingChange.source}`,
-              summary: 'Confirmed and approved by user.',
+              sourceMessageId: 'manual',
+              manualEdit: true,
+              summary: 'Confirmed and approved manually by user.',
             }
           : item
+      ),
+      questions: analysis.questions.map((q) =>
+        q.targetItemId === pendingChange.targetItemId ? { ...q, status: 'resolved' } : q
       ),
     };
 
@@ -373,30 +460,14 @@ export default function App() {
     }
   };
 
-  const handleToggleChecklistItem = (id) => {
-    setAnalysis((prev) => ({
-      ...prev,
-      checklist: prev.checklist.map((c) => (c.id === id ? { ...c, done: !c.done } : c)),
-    }));
-  };
-
-  const handleTrackReply = async (replyText) => {
-    const tracked = await requestReplyTracking(analysis.items, replyText);
-    const updatedItems = tracked.items || analysis.items;
-    const promotedCount = Array.isArray(tracked.promotedIds)
-      ? tracked.promotedIds.length
-      : updatedItems.filter(
-          (item, idx) =>
-            item.status === 'Confirmed' && analysis.items[idx]?.status !== 'Confirmed'
-        ).length;
-
+  const handleToggleChecklistItem = async (id) => {
     const updatedAnalysis = {
       ...analysis,
-      items: updatedItems,
+      checklist: analysis.checklist.map((c) => (c.id === id ? { ...c, done: !c.done } : c)),
     };
     setAnalysis(updatedAnalysis);
 
-    if (promotedCount > 0 && user && !user.isGuest && savedBriefId) {
+    if (user && !user.isGuest && savedBriefId) {
       try {
         await saveBriefToSupabase({
           briefId: savedBriefId,
@@ -405,28 +476,174 @@ export default function App() {
           analysisJson: updatedAnalysis,
         });
       } catch (dbErr) {
+        console.warn('Supabase checklist sync skipped:', dbErr.message);
+      }
+    }
+  };
+
+  const handleAddChecklistItem = async (label) => {
+    const updatedAnalysis = {
+      ...analysis,
+      checklist: [
+        ...analysis.checklist,
+        { id: `chk-${Date.now()}`, label, done: false },
+      ],
+    };
+    setAnalysis(updatedAnalysis);
+    showToast('Checklist item added.');
+
+    if (user && !user.isGuest && savedBriefId) {
+      try {
+        await saveBriefToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          rawRequest: updatedAnalysis.originalText,
+          analysisJson: updatedAnalysis,
+        });
+      } catch (dbErr) {
+        console.warn('Supabase checklist sync skipped:', dbErr.message);
+      }
+    }
+  };
+
+  const handleDeleteChecklistItem = async (id) => {
+    const updatedAnalysis = {
+      ...analysis,
+      checklist: analysis.checklist.filter((c) => c.id !== id),
+    };
+    setAnalysis(updatedAnalysis);
+
+    if (user && !user.isGuest && savedBriefId) {
+      try {
+        await saveBriefToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          rawRequest: updatedAnalysis.originalText,
+          analysisJson: updatedAnalysis,
+        });
+      } catch (dbErr) {
+        console.warn('Supabase checklist sync skipped:', dbErr.message);
+      }
+    }
+  };
+
+  const handleTrackReply = async (replyText) => {
+    const seq = ++replySeqRef.current;
+    const proposal = await requestReplyTracking({
+      originalText: analysis.originalText,
+      previousUpdates: analysis.updates || [],
+      items: analysis.items,
+      questions: analysis.questions || [],
+      contradictions: analysis.contradictions || [],
+      replyText,
+    });
+
+    // Guard against out-of-order responses
+    if (seq !== replySeqRef.current) return { ignored: true };
+
+    if (proposal?.diff?.hasChanges) {
+      setPendingReplyProposal(proposal);
+      return { hasChanges: true, proposal };
+    }
+
+    return { hasChanges: false, proposal };
+  };
+
+  const handleApproveReplyProposal = async () => {
+    if (!pendingReplyProposal) return;
+    const { newMessage, proposedItems, proposedQuestions, proposedContradictions, diff } =
+      pendingReplyProposal;
+
+    const updatedAnalysis = {
+      ...analysis,
+      items: proposedItems,
+      questions: proposedQuestions,
+      contradictions: proposedContradictions,
+      updates: [...(analysis.updates || []), newMessage],
+    };
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const newLogEntries = (diff.itemChanges || []).map((chg, idx) => ({
+      id: `${Date.now()}-${idx}`,
+      text: `${chg.category}: ${chg.previousStatus || 'New'} → ${chg.newStatus}`,
+      category: chg.category,
+      newValue: chg.newValue,
+      time: nowTime,
+    }));
+
+    setAnalysis(updatedAnalysis);
+    setApprovalLog((prev) => [...newLogEntries, ...prev]);
+    setPendingReplyProposal(null);
+    showToast('Update approved and applied to brief.');
+
+    if (user && !user.isGuest && savedBriefId) {
+      try {
+        await saveBriefToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          rawRequest: updatedAnalysis.originalText,
+          analysisJson: updatedAnalysis,
+        });
+        await saveBriefReplyToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          replyText: newMessage.text,
+          updates: newLogEntries,
+        });
+      } catch (dbErr) {
         console.warn('Supabase reply sync skipped:', dbErr.message);
       }
     }
-
-    return promotedCount;
   };
 
-  return (
-    <div className="ambient-canvas grain-overlay flex flex-col text-[#172344] selection:bg-[#eef0ff] selection:text-[#172344]">
-      {/* Subtle drifting ambient glows */}
-      <div aria-hidden="true" className="ambient-orb ambient-orb-1" />
-      <div aria-hidden="true" className="ambient-orb ambient-orb-2" />
+  const handleResolveContradiction = async (contradiction, choice) => {
+    const updatedItems =
+      choice === 'use_new' && contradiction.itemId && contradiction.newValue
+        ? analysis.items.map((item) =>
+            item.id === contradiction.itemId
+              ? {
+                  ...item,
+                  status: 'Confirmed',
+                  value: contradiction.newValue,
+                  quote: contradiction.newQuote || item.quote,
+                  sourceMessageId: contradiction.newQuote ? 'update' : 'manual',
+                  manualEdit: true,
+                }
+              : item
+          )
+        : analysis.items;
 
-      <Navbar
-        activeTab={activeTab}
-        onNavigate={navigateToTab}
-        readinessPct={analysis ? readinessPct : null}
-        hasAnalysis={Boolean(analysis)}
-        user={user}
-        onOpenAuth={() => setAuthModalOpen(true)}
-      />
+    const updatedContradictions = analysis.contradictions.map((c) =>
+      c.id === contradiction.id ? { ...c, resolved: true } : c
+    );
 
+    const updatedAnalysis = {
+      ...analysis,
+      items: updatedItems,
+      contradictions: updatedContradictions,
+    };
+
+    setAnalysis(updatedAnalysis);
+    showToast(
+      choice === 'use_new' ? 'Updated point to the newer statement.' : 'Kept the earlier point.'
+    );
+
+    if (user && !user.isGuest && savedBriefId) {
+      try {
+        await saveBriefToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          rawRequest: updatedAnalysis.originalText,
+          analysisJson: updatedAnalysis,
+        });
+      } catch (dbErr) {
+        console.warn('Supabase conflict sync skipped:', dbErr.message);
+      }
+    }
+  };
+
+  const mainContent = (
+    <>
       <div className="flex-1 relative z-10">
         {activeTab === 'paste' && (
           <PasteView
@@ -445,22 +662,22 @@ export default function App() {
         )}
 
         {activeTab === 'review' && !analysis && (
-          <main className="max-w-lg mx-auto px-4 py-20 animate-fadeIn">
-            <div className="br-card p-10 text-center">
+          <main className="max-w-lg mx-auto px-4 py-16 animate-fadeIn">
+            <div className="br-card p-8 text-center">
               <div className="mx-auto mb-4 w-12 h-12 rounded-2xl bg-[#eef0ff] border border-[#dce1fb] text-[#5269e8] flex items-center justify-center">
-                <FilePlus2 className="w-5 h-5" />
+                <FilePlus2 className="w-6 h-6" />
               </div>
-              <h1 className="font-display text-[22px] font-semibold text-[#172344]">
+              <h1 className="type-title text-[#11182c]">
                 No brief to review yet
               </h1>
-              <p className="mt-2 mb-6 text-[14px] text-[#667085] leading-relaxed">
+              <p className="mt-2 mb-6 type-body text-[#5a6478]">
                 Paste a client&rsquo;s email, chat thread, or call notes and your structured brief
                 will appear here.
               </p>
               <button
                 type="button"
                 onClick={() => navigateToTab('paste')}
-                className="br-btn-primary px-5 py-2.5 text-[13.5px] font-semibold cursor-pointer"
+                className="br-btn-primary px-6 py-2 type-body font-semibold cursor-pointer"
               >
                 Paste a request
               </button>
@@ -475,10 +692,16 @@ export default function App() {
             pendingChange={pendingChange}
             onClearPendingChange={() => setPendingChange(null)}
             onApproveChange={handleApproveChange}
+            pendingReplyProposal={pendingReplyProposal}
+            onApproveReplyProposal={handleApproveReplyProposal}
+            onDismissReplyProposal={() => setPendingReplyProposal(null)}
+            onResolveContradiction={handleResolveContradiction}
             approvalLog={approvalLog}
             onSelectQuickAnswer={handleSelectQuickAnswer}
             onStageInlineEdit={handleStageInlineEdit}
             onToggleChecklistItem={handleToggleChecklistItem}
+            onAddChecklistItem={handleAddChecklistItem}
+            onDeleteChecklistItem={handleDeleteChecklistItem}
             onTrackReply={handleTrackReply}
             onNewRequest={() => navigateToTab('paste')}
             onNotify={showToast}
@@ -503,15 +726,84 @@ export default function App() {
         )}
       </div>
 
-      <footer className="relative z-10 border-t border-[#e5e7ef]/80 bg-[#f8f7f4]/60 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px] text-[#98a2b3]">
+      <footer className="relative z-10 border-t border-white/70 bg-white/40 backdrop-blur-xl">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 type-meta text-[#8490a6]">
           <p>
-            <strong className="font-medium text-[#667085]">BriefReady</strong> &mdash; No proof,
+            <strong className="font-medium text-[#5a6478]">BriefReady</strong> &mdash; No proof,
             no confirmed.
           </p>
-          <p>Built by Team COMMIT &amp; CHILL</p>
+
+          <div className="flex items-center gap-4">
+            {/* Inline Layout Switcher — never overlaps sidebar account or toasts */}
+            <div
+              role="group"
+              aria-label="Switch frontend layout"
+              className="flex items-center gap-1 p-1 rounded-full glass-pill"
+            >
+              <button
+                type="button"
+                onClick={() => handleChangeLayout('topbar')}
+                className={`h-8 px-4 rounded-full type-meta font-semibold flex items-center gap-2 cursor-pointer transition-all ${
+                  layoutMode === 'topbar'
+                    ? 'bg-[#11182c] text-white'
+                    : 'text-[#5a6478] hover:text-[#11182c]'
+                }`}
+              >
+                <LayoutPanelTop className="w-4 h-4" />
+                <span>Topbar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeLayout('sidebar')}
+                className={`h-8 px-4 rounded-full type-meta font-semibold flex items-center gap-2 cursor-pointer transition-all ${
+                  layoutMode === 'sidebar'
+                    ? 'bg-[#11182c] text-white'
+                    : 'text-[#5a6478] hover:text-[#11182c]'
+                }`}
+              >
+                <PanelLeft className="w-4 h-4" />
+                <span>Sidebar</span>
+              </button>
+            </div>
+
+            <p className="hidden md:block">Built by Team COMMIT &amp; CHILL</p>
+          </div>
         </div>
       </footer>
+    </>
+  );
+
+  return (
+    <div className="ambient-canvas grain-overlay flex flex-col text-[#11182c] selection:bg-[#eef0ff] selection:text-[#11182c]">
+      {/* Directional ambient light orbs refracting behind glass layers */}
+      <div aria-hidden="true" className="ambient-orb ambient-orb-1" />
+      <div aria-hidden="true" className="ambient-orb ambient-orb-2" />
+      <div aria-hidden="true" className="ambient-orb ambient-orb-3" />
+
+      {layoutMode === 'sidebar' ? (
+        <DashboardLayout
+          activeTab={activeTab}
+          onNavigate={navigateToTab}
+          readinessPct={analysis ? readinessPct : null}
+          hasAnalysis={Boolean(analysis)}
+          user={user}
+          onOpenAuth={() => setAuthModalOpen(true)}
+        >
+          {mainContent}
+        </DashboardLayout>
+      ) : (
+        <>
+          <Navbar
+            activeTab={activeTab}
+            onNavigate={navigateToTab}
+            readinessPct={analysis ? readinessPct : null}
+            hasAnalysis={Boolean(analysis)}
+            user={user}
+            onOpenAuth={() => setAuthModalOpen(true)}
+          />
+          {mainContent}
+        </>
+      )}
 
       <AuthModal
         isOpen={authModalOpen}

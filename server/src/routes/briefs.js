@@ -54,6 +54,56 @@ router.post('/', requireAuth, async (req, res) => {
   return res.status(201).json({ brief: data });
 });
 
+router.get('/:id/replies', requireAuth, async (req, res) => {
+  const supabase = getSupabaseClient(req.accessToken);
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database is not configured.' });
+  }
+
+  const { data, error } = await supabase
+    .from('brief_replies')
+    .select('id, brief_id, reply_text, updates, created_at')
+    .eq('brief_id', req.params.id)
+    .eq('user_id', req.user.id)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: 'Failed to load brief update history.' });
+  }
+
+  return res.json({ replies: data || [] });
+});
+
+router.post('/:id/replies', requireAuth, async (req, res) => {
+  const supabase = getSupabaseClient(req.accessToken);
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database is not configured.' });
+  }
+
+  const replyText = String(req.body?.replyText || '').trim();
+  const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+  if (replyText.length < 5 || replyText.length > 10000) {
+    return res.status(400).json({ error: 'Reply text must be between 5 and 10,000 characters.' });
+  }
+
+  const { data, error } = await supabase
+    .from('brief_replies')
+    .insert({
+      brief_id: req.params.id,
+      user_id: req.user.id,
+      reply_text: replyText,
+      updates,
+    })
+    .select('id, brief_id, reply_text, updates, created_at')
+    .single();
+
+  if (error) {
+    return res.status(500).json({ error: 'Failed to save reply history.' });
+  }
+
+  return res.status(201).json({ reply: data });
+});
+
 router.delete('/:id', requireAuth, async (req, res) => {
   const supabase = getSupabaseClient(req.accessToken);
   if (!supabase) {

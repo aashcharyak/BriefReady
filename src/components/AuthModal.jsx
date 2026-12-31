@@ -1,5 +1,19 @@
 import React, { useState } from 'react';
-import { X, AlertTriangle, RefreshCw } from 'lucide-react';
+import {
+  X,
+  AlertTriangle,
+  RefreshCw,
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  HelpCircle,
+  AlertCircle,
+  ArrowRight,
+  ShieldCheck,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { BriefReadyLogo } from './Navbar';
 import ProfilePanel from './ProfilePanel';
@@ -28,6 +42,7 @@ export default function AuthModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -126,62 +141,123 @@ export default function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#172344]/30 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#11182c]/45 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[1.5rem] bg-[#fbf9f6] border border-[#e5e7ef] shadow-[0_28px_70px_-18px_rgba(23,35,68,0.28)] p-6 sm:p-7 text-[#172344] animate-modalIn">
-        {/* Soft decorative glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-[#e7effc] blur-3xl opacity-70"
-        />
-
+      <div
+        className={`relative w-full ${
+          user ? 'max-w-lg p-6 sm:p-8' : 'max-w-3xl overflow-hidden'
+        } max-h-[90vh] overflow-y-auto rounded-[1.5rem] bg-white/88 backdrop-blur-2xl border border-white/90 shadow-[0_1px_0_rgba(255,255,255,0.95)_inset,0_32px_80px_-20px_rgba(17,24,44,0.38)] text-[#11182c] animate-modalIn`}
+      >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close modal"
-          className="absolute top-4 right-4 z-10 p-1.5 rounded-lg text-[#98a2b3] hover:text-[#172344] hover:bg-white cursor-pointer"
+          className="absolute top-4 right-4 z-20 w-8 h-8 rounded-xl flex items-center justify-center text-[#8490a6] hover:text-[#11182c] hover:bg-white cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="relative z-10">
-          {user ? (
+        {user ? (
+          <div className="relative z-10">
             <ProfilePanel
               user={user}
               onUpdateProfile={onUpdateProfile}
               onSignOut={onSignOut}
               onClose={onClose}
             />
-          ) : (
-            <>
-              <div className="flex items-center gap-2.5 mb-5">
-                <BriefReadyLogo size="sm" />
-                <span className="font-display font-semibold text-[15px] text-[#172344]">
-                  BriefReady
-                </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-12">
+            {/* LEFT PANEL — Obsidian Glass Showcase */}
+            <div className="hidden md:flex md:col-span-5 glass-dark rounded-none rounded-l-[1.5rem] border-0 border-r border-white/10 p-8 flex-col justify-between">
+              <div className="relative z-10">
+                <div className="flex items-center gap-2 mb-8">
+                  <BriefReadyLogo size="sm" />
+                  <span className="type-body font-semibold text-white">BriefReady</span>
+                </div>
+
+                <h2 className="type-title text-white leading-tight mb-2">
+                  No proof,
+                  <br />
+                  no confirmed.
+                </h2>
+                <p className="type-meta text-white/65">
+                  Every requirement stays tied to the exact words your client wrote.
+                </p>
               </div>
 
-              <h2 className="font-display text-[22px] font-semibold text-[#172344] mb-1">
-                {mode === 'signin' ? 'Welcome back' : 'Create your workspace'}
-              </h2>
-              <p className="text-[13px] text-[#667085] mb-5">
-                Save your briefs and sync client replies across sessions.
-              </p>
+              {/* Mini floating proof preview */}
+              <div className="relative z-10 my-8 space-y-2 float-slow">
+                <div className="p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md space-y-2">
+                  <div className="flex items-center justify-between gap-2 type-meta">
+                    <span className="text-white/90 font-medium truncate">&ldquo;menu page&rdquo;</span>
+                    <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Confirmed
+                    </span>
+                  </div>
+                  <div className="h-px bg-white/10" />
+                  <div className="flex items-center justify-between gap-2 type-meta">
+                    <span className="text-white/90 font-medium truncate">&ldquo;quickly&rdquo;</span>
+                    <span className="inline-flex items-center gap-1 text-violet-300 font-semibold shrink-0">
+                      <HelpCircle className="w-4 h-4" />
+                      Unclear
+                    </span>
+                  </div>
+                  <div className="h-px bg-white/10" />
+                  <div className="flex items-center justify-between gap-2 type-meta">
+                    <span className="text-white/60 italic truncate">Budget</span>
+                    <span className="inline-flex items-center gap-1 text-amber-300 font-semibold shrink-0">
+                      <AlertCircle className="w-4 h-4" />
+                      Missing
+                    </span>
+                  </div>
+                </div>
+              </div>
 
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#f4f5fa] border border-[#e5e7ef] mb-5 text-[13px]">
+              <div className="relative z-10 flex items-center gap-2 type-meta text-white/60">
+                <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>Private to your account &middot; delete anytime</span>
+              </div>
+            </div>
+
+            {/* RIGHT PANEL — Clean Auth Form */}
+            <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
+              <div className="flex md:hidden items-center gap-2 mb-6">
+                <BriefReadyLogo size="sm" />
+                <span className="type-body font-semibold text-[#11182c]">BriefReady</span>
+              </div>
+
+              <div className="mb-6 pr-8">
+                <h2 className="type-title text-[#11182c]">
+                  {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+                </h2>
+                <p className="type-meta text-[#5a6478] mt-1">
+                  {mode === 'signin'
+                    ? 'Sign in to reopen saved briefs and tracked replies.'
+                    : 'Save client briefs securely and sync across devices.'}
+                </p>
+              </div>
+
+              {/* Sliding Segmented Toggle */}
+              <div className="relative grid grid-cols-2 p-1 rounded-xl glass-inset mb-6">
+                <div
+                  aria-hidden="true"
+                  className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-[#11182c] shadow-[0_6px_16px_-6px_rgba(17,24,44,0.45)] transition-transform duration-300 ease-out ${
+                    mode === 'signup' ? 'translate-x-full' : 'translate-x-0'
+                  }`}
+                />
                 <button
                   type="button"
                   onClick={() => {
                     setMode('signin');
                     setError('');
                   }}
-                  className={`py-2 rounded-lg font-medium cursor-pointer transition-all ${
-                    mode === 'signin'
-                      ? 'bg-white text-[#172344] shadow-2xs'
-                      : 'text-[#667085] hover:text-[#172344]'
+                  className={`relative z-10 h-8 rounded-lg type-meta font-semibold cursor-pointer transition-colors ${
+                    mode === 'signin' ? 'text-white' : 'text-[#5a6478] hover:text-[#11182c]'
                   }`}
                 >
                   Sign in
@@ -192,60 +268,93 @@ export default function AuthModal({
                     setMode('signup');
                     setError('');
                   }}
-                  className={`py-2 rounded-lg font-medium cursor-pointer transition-all ${
-                    mode === 'signup'
-                      ? 'bg-white text-[#172344] shadow-2xs'
-                      : 'text-[#667085] hover:text-[#172344]'
+                  className={`relative z-10 h-8 rounded-lg type-meta font-semibold cursor-pointer transition-colors ${
+                    mode === 'signup' ? 'text-white' : 'text-[#5a6478] hover:text-[#11182c]'
                   }`}
                 >
                   Sign up
                 </button>
               </div>
 
-              <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              <form onSubmit={handleAuthSubmit} className="space-y-4">
                 {mode === 'signup' && (
-                  <div>
-                    <label className="block text-[12.5px] font-medium text-[#172344] mb-1.5">
+                  <div className="animate-fadeIn">
+                    <label
+                      htmlFor="auth-name"
+                      className="block type-meta font-semibold text-[#11182c] mb-2"
+                    >
                       Full name
                     </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your full name"
-                      className="br-input w-full px-3.5 py-2.5 text-[13.5px] bg-white"
-                    />
+                    <div className="relative">
+                      <User className="w-4 h-4 text-[#8490a6] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-name"
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Your full name"
+                        autoComplete="name"
+                        className="br-input w-full h-12 pl-12 pr-4"
+                      />
+                    </div>
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#172344] mb-1.5">
+                  <label
+                    htmlFor="auth-email"
+                    className="block type-meta font-semibold text-[#11182c] mb-2"
+                  >
                     Email
                   </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@studio.com"
-                    className="br-input w-full px-3.5 py-2.5 text-[13.5px] bg-white"
-                  />
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#8490a6] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="auth-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@studio.com"
+                      autoComplete="email"
+                      className="br-input w-full h-12 pl-12 pr-4"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#172344] mb-1.5">
+                  <label
+                    htmlFor="auth-password"
+                    className="block type-meta font-semibold text-[#11182c] mb-2"
+                  >
                     Password
                   </label>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="br-input w-full px-3.5 py-2.5 text-[13.5px] bg-white"
-                  />
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#8490a6] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                      className="br-input w-full h-12 pl-12 pr-12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8490a6] hover:text-[#11182c] absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 {error && (
-                  <div className="p-3 rounded-xl bg-[#fdf2f4] border border-[#f0cdd5] text-[#b44c62] text-[12.5px] flex items-center gap-2">
+                  <div
+                    role="alert"
+                    className="p-4 rounded-xl bg-[#fdf2f4]/90 border border-[#f0cdd5] text-[#b44c62] type-meta flex items-center gap-2 animate-fadeIn"
+                  >
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{error}</span>
                   </div>
@@ -254,27 +363,28 @@ export default function AuthModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="br-btn-primary w-full py-2.5 text-[13.5px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                  className="br-btn-primary w-full h-12 type-body font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
                       <span>Authenticating…</span>
                     </>
-                  ) : mode === 'signin' ? (
-                    'Sign in'
                   ) : (
-                    'Create account'
+                    <>
+                      <span>{mode === 'signin' ? 'Sign in' : 'Create account'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
                   )}
                 </button>
               </form>
 
-              <div className="relative my-5">
+              <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-[#e5e7ef]" />
+                  <div className="w-full border-t border-[#11182c]/10" />
                 </div>
-                <div className="relative flex justify-center text-[11px]">
-                  <span className="bg-[#fbf9f6] px-2.5 text-[#98a2b3] uppercase tracking-wider">
+                <div className="relative flex justify-center type-meta">
+                  <span className="bg-white/90 px-4 text-[#8490a6] uppercase tracking-wider">
                     or
                   </span>
                 </div>
@@ -283,13 +393,14 @@ export default function AuthModal({
               <button
                 type="button"
                 onClick={handleGuest}
-                className="br-btn-secondary w-full py-2.5 px-4 text-[13px] font-medium cursor-pointer"
+                className="br-btn-secondary w-full h-10 px-4 type-meta font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
-                Continue as guest
+                <span>Continue as guest</span>
+                <ArrowRight className="w-4 h-4 text-[#5269e8]" />
               </button>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

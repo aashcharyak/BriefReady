@@ -1,6 +1,22 @@
 import { supabase } from './supabase';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const REQUEST_TIMEOUT_MS = 20000;
+
+async function fetchWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function requestBackendAnalysis(rawText) {
   let accessToken = null;
@@ -9,7 +25,7 @@ export async function requestBackendAnalysis(rawText) {
     accessToken = data?.session?.access_token || null;
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/analyze`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/api/analyze`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -38,25 +54,40 @@ export async function requestBackendAnalysis(rawText) {
       { id: 'chk-4', label: 'Collect brand assets, domain access, and copy', done: false },
       { id: 'chk-5', label: 'Send finalized BriefReady summary for client sign-off', done: false },
     ],
+    updates: Array.isArray(data.updates) ? data.updates : [],
     mode: data.mode || 'heuristic',
     analyzedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
 
-export async function requestReplyTracking(items, replyText) {
+export async function requestReplyTracking({
+  originalText,
+  previousUpdates = [],
+  items,
+  questions = [],
+  contradictions = [],
+  replyText,
+}) {
   let accessToken = null;
   if (supabase) {
     const { data } = await supabase.auth.getSession();
     accessToken = data?.session?.access_token || null;
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/reply`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/api/reply`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
-    body: JSON.stringify({ items, replyText }),
+    body: JSON.stringify({
+      originalText: originalText || '',
+      previousUpdates,
+      items,
+      questions,
+      contradictions,
+      replyText,
+    }),
   });
 
   if (!response.ok) {
@@ -69,7 +100,6 @@ export async function requestReplyTracking(items, replyText) {
 
 export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysisJson }) {
   if (!supabase || !userId || userId === 'guest_session') return null;
-
 
   const payload = {
     user_id: userId,
@@ -84,6 +114,7 @@ export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysi
       .from('briefs')
       .update(payload)
       .eq('id', briefId)
+      .eq('user_id', userId)
       .select()
       .single();
     if (error) throw error;
@@ -97,6 +128,36 @@ export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysi
     if (error) throw error;
     return data;
   }
+}
+
+export async function saveBriefReplyToSupabase({ briefId, userId, replyText, updates }) {
+  if (!supabase || !briefId || !userId || userId === 'guest_session') return null;
+
+  const { data, error } = await supabase
+    .from('brief_replies')
+    .insert({
+      brief_id: briefId,
+      user_id: userId,
+      reply_text: replyText,
+      updates: Array.isArray(updates) ? updates : [],
+    })
+    .select('id, brief_id, reply_text, updates, created_at')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function getBriefReplies(briefId, userId) {
+  if (!supabase || !briefId || !userId || userId === 'guest_session') return [];
+
+  const { data, error } = await supabase
+    .from('brief_replies')
+    .select('id, brief_id, reply_text, updates, created_at')
+    .eq('brief_id', briefId)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data || [];
 }
 
 export async function getSavedBriefs(userId) {

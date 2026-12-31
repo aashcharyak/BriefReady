@@ -252,7 +252,7 @@ function buildHeuristicAnalysis(rawText) {
  * or deterministic fallback if GEMINI_API_KEY is not configured, then runs
  * server-side quote verification and contradiction detection.
  */
-export async function analyzeRequest(rawText) {
+export async function analyzeRequest(rawText, options = {}) {
   const text = String(rawText || '').trim();
   const apiKey = process.env.GEMINI_API_KEY;
   const hasRealKey = apiKey && apiKey !== 'your_gemini_api_key_here';
@@ -260,25 +260,45 @@ export async function analyzeRequest(rawText) {
   let parsedOutput = null;
   let mode = 'heuristic';
 
-  if (hasRealKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-      const response = await ai.models.generateContent({
-        model,
-        contents: `<client_request>\n${text}\n</client_request>`,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-        },
-      });
+  const callModel =
+    options.generateFn ||
+    (hasRealKey
+      ? async (promptText) => {
+          const ai = new GoogleGenAI({ apiKey });
+          const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('AI analysis timed out.')), options.timeoutMs ?? 15000)
+          );
+          const response = await Promise.race([
+            ai.models.generateContent({
+              model,
+              contents: promptText,
+              config: {
+                systemInstruction: SYSTEM_INSTRUCTION,
+                responseMimeType: 'application/json',
+                temperature: 0.1,
+              },
+            }),
+            timeoutPromise,
+          ]);
+          return response.text;
+        }
+      : null);
 
-      const rawJson = JSON.parse(response.text);
-      const validated = AIAnalysisOutputSchema.safeParse(rawJson);
-      if (validated.success) {
-        parsedOutput = validated.data;
-        mode = 'gemini';
+  if (callModel) {
+    try {
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const prompt =
+          attempt === 1
+            ? `<client_request>\n${text}\n</client_request>`
+            : `<client_request>\n${text}\n</client_request>\n\nReturn ONLY valid JSON matching the exact required schema.`;
+        const rawJson = JSON.parse(await callModel(prompt));
+        const validated = AIAnalysisOutputSchema.safeParse(rawJson);
+        if (validated.success) {
+          parsedOutput = validated.data;
+          mode = 'gemini';
+          break;
+        }
       }
     } catch {
       // Fall back to deterministic extraction so service remains available
@@ -290,17 +310,31 @@ export async function analyzeRequest(rawText) {
     parsedOutput = buildHeuristicAnalysis(text);
   }
 
-  const verifiedItems = verifyItemQuotes(parsedOutput.items, text);
+  const verifiedItems = verifyItemQuotes(parsedOutput.items, text).map((item) => ({
+    ...item,
+    sourceMessageId: item.sourceMessageId || (item.quote ? 'original' : null),
+    manualEdit: false,
+  }));
   const vagueMatches = extractVagueMatches(text);
   const contradictions = detectContradictions(text, parsedOutput.contradictions);
+  const questions = (parsedOutput.questions || [])
+    .map((q, idx) => ({
+      ...q,
+      status: q.status || 'open',
+      priority: q.priority ?? idx + 1,
+      answerQuote: q.answerQuote ?? null,
+      sourceMessageId: q.sourceMessageId ?? 'original',
+    }))
+    .sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3));
 
   return {
     originalText: text,
     vagueMatches,
     items: verifiedItems,
     contradictions,
-    questions: parsedOutput.questions,
+    questions,
     checklist: parsedOutput.checklist,
+    updates: [],
     mode,
     analyzedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };

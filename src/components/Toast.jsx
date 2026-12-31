@@ -12,25 +12,29 @@ export default function Toast({ toast, onDismiss }) {
       className="fixed bottom-5 right-5 z-50 animate-toastIn max-w-sm"
     >
       <div
-        className={`flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-[0_14px_34px_-12px_rgba(23,35,68,0.22)] backdrop-blur-md text-[13px] font-medium ${
+        className={`flex items-center gap-2 px-4 py-4 rounded-2xl border shadow-[0_16px_40px_-14px_rgba(17,24,44,0.3)] backdrop-blur-xl type-meta font-semibold ${
           isError
-            ? 'bg-[#fdf2f4]/95 border-[#f0cdd5] text-[#b44c62]'
-            : 'bg-white/95 border-[#e5e7ef] text-[#172344]'
+            ? 'bg-[#fdf2f4]/92 border-[#f0cdd5] text-[#b44c62]'
+            : 'bg-[#11182c]/92 border-white/15 text-white'
         }`}
       >
         {isError ? (
           <AlertCircle className="w-4 h-4 shrink-0 text-[#b44c62]" />
         ) : (
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#398466]" />
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
         )}
         <span className="leading-snug">{toast.message}</span>
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss notification"
-          className="ml-1 p-1 rounded-lg text-[#98a2b3] hover:text-[#172344] hover:bg-[#f4f5fa] cursor-pointer"
+          className={`ml-2 w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer ${
+            isError
+              ? 'text-[#b44c62]/70 hover:text-[#b44c62] hover:bg-[#b44c62]/10'
+              : 'text-white/60 hover:text-white hover:bg-white/10'
+          }`}
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
     </div>

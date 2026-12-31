@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { AnalyzeRequestSchema, ReplyRequestSchema } from '../schemas/brief.schema.js';
 import { analyzeRequest } from '../services/geminiAnalyzer.js';
-import { trackReplyUpdates } from '../services/replyTracker.js';
+import { evaluateBriefUpdate } from '../services/briefUpdater.js';
 import { optionalAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -34,8 +34,24 @@ router.post('/reply', optionalAuth, async (req, res) => {
     });
   }
 
-  const tracked = trackReplyUpdates(parsed.data.items, parsed.data.replyText);
-  return res.json(tracked);
+  try {
+    const proposal = await evaluateBriefUpdate(parsed.data);
+    return res.json(proposal);
+  } catch (err) {
+    if (err?.code === 'AI_TIMEOUT') {
+      return res.status(504).json({
+        error: 'Update check timed out. Your brief was not changed — please retry.',
+      });
+    }
+    if (err?.code === 'INVALID_AI_OUTPUT') {
+      return res.status(502).json({
+        error: err.message,
+      });
+    }
+    return res.status(502).json({
+      error: 'Could not evaluate the update right now. Your brief was not changed.',
+    });
+  }
 });
 
 export default router;
